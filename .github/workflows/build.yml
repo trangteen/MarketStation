@@ -1,0 +1,29 @@
+name: Build firmware
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unzip project
+        run: |
+          unzip -o MarketStation-ES3C28P.zip
+          cp -r MarketStation/. .
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install platformio==6.1.16 esptool==4.8.1
+      - run: pio run -e es3c28p
+      - name: Merge into one file
+        run: |
+          B=.pio/build/es3c28p
+          mkdir out
+          BOOT=$(find ~/.platformio/packages/framework-arduinoespressif32 -name boot_app0.bin | head -n1)
+          esptool.py --chip esp32s3 merge_bin -o out/MarketStation-merged.bin \
+            --flash_mode dio --flash_size 16MB \
+            0x0 $B/bootloader.bin 0x8000 $B/partitions.bin 0xe000 $BOOT 0x10000 $B/firmware.bin
+          cp $B/firmware.bin out/firmware.bin
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MarketStation-firmware
+          path: out
